@@ -224,18 +224,6 @@ export async function POST(req: NextRequest) {
       const forkOwner = forkResult.forkOwner || candidateUsername || parsed.owner;
       const forkRepo = forkResult.forkRepo || parsed.repo;
 
-      // Authoritative Sync: Ensure upstream challenge repository has latest guardrails & devcontainers.
-      // This prevents personal fork divergence and eliminates PR diff pollution so PRs only contain solution code.
-      if (targetRepoUrl) {
-        autoInstallAIGuardrails(targetRepoUrl, undefined, {
-          language: body.language || targetAssignment?.language,
-          framework: body.framework || targetAssignment?.framework,
-          assignmentId: targetAssignment?.id || assignmentId,
-        }).catch((err) =>
-          console.warn('[CODESPACE] Non-fatal error syncing upstream guardrails:', err)
-        );
-      }
-
       // Step A.2: Sync or Reset Candidate Fork with Upstream
       const baseBranch = targetAssignment?.baseBranch || 'main';
       let forkSyncMessage: string | null = null;
@@ -262,14 +250,39 @@ export async function POST(req: NextRequest) {
             console.warn('[CODESPACE] Error resetting fork to upstream:', resetErr);
           }
         } else {
-          // Choice 2 or normal creation: Attempt non-destructive fast-forward merge
+          // Normal creation or keep:
+          // CRITICAL: Prevent unwanted merge commits on candidate forks that have active work or open PRs!
+          // Only auto-merge if:
+          // 1. Candidate does NOT have an open Pull Request for this assignment
+          // 2. Candidate has 0 custom commits ahead (pure fast-forward; no merge commit created)
           try {
-            const syncRes = await syncForkWithUpstream(forkOwner, forkRepo, userToken, baseBranch);
-            if (syncRes.success && syncRes.synced) {
-              forkSyncMessage = syncRes.message;
+            const hasOpenPR = await prisma.pullRequest.findFirst({
+              where: {
+                assignmentId: targetAssignment?.id || assignmentId,
+                state: 'OPEN',
+              },
+            });
+
+            if (!hasOpenPR) {
+              const syncStatus = await getForkSyncStatus(
+                parsed.owner,
+                parsed.repo,
+                forkOwner,
+                forkRepo,
+                userToken,
+                baseBranch
+              );
+
+              // Only auto-merge if strictly behind and has 0 custom commits ahead
+              if (syncStatus.isFork && syncStatus.behindBy > 0 && syncStatus.aheadBy === 0) {
+                const syncRes = await syncForkWithUpstream(forkOwner, forkRepo, userToken, baseBranch);
+                if (syncRes.success && syncRes.synced) {
+                  forkSyncMessage = syncRes.message;
+                }
+              }
             }
           } catch (syncErr) {
-            console.warn('[CODESPACE] Error syncing fork with upstream:', syncErr);
+            console.warn('[CODESPACE] Error checking/syncing fork with upstream:', syncErr);
           }
         }
       }
