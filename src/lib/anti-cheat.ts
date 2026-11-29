@@ -167,8 +167,10 @@ export async function auditPRForCheating(
         fn.includes('.vscode/settings.json') ||
         fn.includes('copilot-instructions.md') ||
         fn.includes('.cursorrules') ||
+        fn.includes('.cursor/') ||
         fn.includes('.windsurfrules') ||
-        fn.includes('claude.md')
+        fn.includes('claude.md') ||
+        fn.includes('agents.md')
       ) {
         if (f.status === 'removed' || f.status === 'deleted' || f.deletions > 0) {
           return {
@@ -233,8 +235,10 @@ export async function auditPRForCheating(
                   (cfn.includes('.vscode/settings.json') ||
                     cfn.includes('copilot-instructions.md') ||
                     cfn.includes('.cursorrules') ||
+                    cfn.includes('.cursor/') ||
                     cfn.includes('.windsurfrules') ||
-                    cfn.includes('claude.md')) &&
+                    cfn.includes('claude.md') ||
+                    cfn.includes('agents.md')) &&
                   (cf.status === 'removed' || cf.deletions > 0)
                 ) {
                   return {

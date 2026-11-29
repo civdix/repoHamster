@@ -272,7 +272,7 @@ done`);
 
   // 8. Anti-cheat guardrails permission enforcement
   parts.push(
-    '(sudo chown -R root:root .vscode 2>/dev/null || true) && (chmod 444 .vscode/settings.json .github/copilot-instructions.md .cursorrules .windsurfrules CLAUDE.md 2>/dev/null || true)'
+    '(sudo chown -R root:root .vscode 2>/dev/null || true) && (chmod 444 .vscode/settings.json .github/copilot-instructions.md .cursorrules .windsurfrules CLAUDE.md AGENTS.md .cursor/rules/* 2>/dev/null || true)'
   );
 
   parts.push('echo "🚀 [RepoHamster] Workspace is ready! Happy debugging."');
