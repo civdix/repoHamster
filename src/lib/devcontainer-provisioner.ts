@@ -25,10 +25,12 @@ export interface LanguageStack {
 export function detectLanguageStack(
   language?: string,
   framework?: string,
-  detectedFiles: string[] = []
+  detectedFiles: string[] = [],
+  repoName?: string
 ): LanguageStack {
   const l = (language || '').toLowerCase().trim();
   const f = (framework || '').toLowerCase().trim();
+  const r = (repoName || '').toLowerCase().trim();
 
   const fileNames = detectedFiles.map((fn) => fn.toLowerCase());
 
@@ -69,6 +71,10 @@ export function detectLanguageStack(
     f.includes('django') ||
     f.includes('flask') ||
     f.includes('pytest') ||
+    r.includes('python') ||
+    r.includes('django') ||
+    r.includes('fastapi') ||
+    r.includes('flask') ||
     hasPythonFile;
 
   const isNode =
@@ -84,18 +90,24 @@ export function detectLanguageStack(
     f.includes('angular') ||
     f.includes('vitest') ||
     f.includes('jest') ||
+    r.includes('react') ||
+    r.includes('next') ||
+    r.includes('node') ||
+    r.includes('express') ||
     hasNodeFile;
 
   const isJava =
     (l.includes('java') && !l.includes('javascript')) ||
+    (r.includes('java') && !r.includes('javascript')) ||
     f.includes('spring') ||
     f.includes('maven') ||
     f.includes('gradle') ||
+    r.includes('spring') ||
     hasJavaFile;
 
-  const isGo = l.includes('go') || f.includes('gin') || f.includes('fiber') || hasGoFile;
-  const isCpp = l.includes('c++') || l.includes('cpp') || f.includes('cmake') || hasCppFile;
-  const isRust = l.includes('rust') || f.includes('cargo') || hasRustFile;
+  const isGo = l.includes('go') || f.includes('gin') || f.includes('fiber') || r.includes('golang') || hasGoFile;
+  const isCpp = l.includes('c++') || l.includes('cpp') || f.includes('cmake') || r.includes('cpp') || r.includes('cplusplus') || hasCppFile;
+  const isRust = l.includes('rust') || f.includes('cargo') || r.includes('rust') || hasRustFile;
 
   const isMultiLanguage =
     l.includes('multi-language') ||
@@ -376,8 +388,8 @@ export function generateDevcontainerExtensions(stack: LanguageStack): string[] {
  * tailored to the repository's programming language and runtime stack.
  */
 export function generateDevcontainerJson(options: DevcontainerOptions): string {
-  const stack = detectLanguageStack(options.language, options.framework, options.detectedFiles);
   const repoName = options.repoName || 'RepoHamster Challenge';
+  const stack = detectLanguageStack(options.language, options.framework, options.detectedFiles, repoName);
 
   let image = 'mcr.microsoft.com/devcontainers/javascript-node:20';
   const features: Record<string, any> = {};

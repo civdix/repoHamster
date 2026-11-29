@@ -293,3 +293,244 @@ export async function createCandidatePullRequest({
     };
   }
 }
+
+export interface ForkSyncStatus {
+  isFork: boolean;
+  status: 'identical' | 'behind' | 'ahead' | 'diverged' | 'unknown';
+  aheadBy: number;
+  behindBy: number;
+  upstreamSha?: string;
+  forkSha?: string;
+  error?: string;
+}
+
+export interface ForkSyncResult {
+  success: boolean;
+  message: string;
+  synced?: boolean;
+  isAlreadyUpToDate?: boolean;
+  mergeType?: string;
+  error?: string;
+}
+
+export interface ForkResetResult {
+  success: boolean;
+  message: string;
+  upstreamSha?: string;
+  error?: string;
+}
+
+/**
+ * Compares a candidate's personal fork with the upstream repository to inspect
+ * whether the fork is behind upstream updates or has custom commits.
+ */
+export async function getForkSyncStatus(
+  upstreamOwner: string,
+  upstreamRepo: string,
+  forkOwner: string,
+  forkRepo: string,
+  userToken?: string,
+  branch: string = 'main'
+): Promise<ForkSyncStatus> {
+  const token = getEffectiveToken(userToken);
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'RepoHamster-App',
+  };
+
+  try {
+    if (forkOwner.toLowerCase() === upstreamOwner.toLowerCase()) {
+      return {
+        isFork: false,
+        status: 'identical',
+        aheadBy: 0,
+        behindBy: 0,
+      };
+    }
+
+    const compareRes = await fetch(
+      `https://api.github.com/repos/${upstreamOwner}/${upstreamRepo}/compare/${branch}...${forkOwner}:${branch}`,
+      { headers }
+    );
+
+    if (compareRes.ok) {
+      const data = await compareRes.json();
+      return {
+        isFork: true,
+        status: data.status || 'unknown',
+        aheadBy: data.ahead_by ?? 0,
+        behindBy: data.behind_by ?? 0,
+        upstreamSha: data.base_commit?.sha,
+        forkSha: data.commits?.[data.commits.length - 1]?.sha,
+      };
+    }
+
+    return {
+      isFork: true,
+      status: 'unknown',
+      aheadBy: 0,
+      behindBy: 0,
+      error: `GitHub Compare API returned HTTP ${compareRes.status}`,
+    };
+  } catch (err: any) {
+    return {
+      isFork: true,
+      status: 'unknown',
+      aheadBy: 0,
+      behindBy: 0,
+      error: err?.message || String(err),
+    };
+  }
+}
+
+/**
+ * Non-destructively fast-forwards a fork branch to match upstream using GitHub's merge-upstream API.
+ */
+export async function syncForkWithUpstream(
+  forkOwner: string,
+  forkRepo: string,
+  userToken?: string,
+  branch: string = 'main'
+): Promise<ForkSyncResult> {
+  const token = getEffectiveToken(userToken);
+  if (!token) {
+    return {
+      success: false,
+      message: 'No GitHub access token available to sync fork.',
+    };
+  }
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'RepoHamster-App',
+    'Content-Type': 'application/json',
+  };
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${forkOwner}/${forkRepo}/merge-upstream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ branch }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const isAlreadyUpToDate =
+        data.merge_type === 'none' ||
+        (typeof data.message === 'string' && data.message.toLowerCase().includes('already up to date'));
+      return {
+        success: true,
+        synced: true,
+        isAlreadyUpToDate,
+        mergeType: data.merge_type,
+        message: data.message || 'Fork synced successfully with upstream.',
+      };
+    }
+
+    const errText = await res.text();
+    return {
+      success: false,
+      message: `Failed to sync fork with upstream (HTTP ${res.status}): ${errText}`,
+      error: errText,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Network error syncing fork with upstream',
+      error: String(err),
+    };
+  }
+}
+
+/**
+ * Authoritative Clean Slate: Hard-resets a candidate fork branch to point directly to the
+ * latest upstream branch HEAD commit SHA, completely eliminating any stale configs or devcontainers.
+ */
+export async function resetForkToUpstream(
+  upstreamOwner: string,
+  upstreamRepo: string,
+  forkOwner: string,
+  forkRepo: string,
+  userToken?: string,
+  branch: string = 'main'
+): Promise<ForkResetResult> {
+  const token = getEffectiveToken(userToken);
+  if (!token) {
+    return {
+      success: false,
+      message: 'No GitHub access token available to reset fork.',
+    };
+  }
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'RepoHamster-App',
+    'Content-Type': 'application/json',
+  };
+
+  try {
+    // 1. Fetch upstream branch HEAD commit SHA
+    const refRes = await fetch(
+      `https://api.github.com/repos/${upstreamOwner}/${upstreamRepo}/git/ref/heads/${branch}`,
+      { headers }
+    );
+
+    if (!refRes.ok) {
+      const errText = await refRes.text();
+      return {
+        success: false,
+        message: `Could not fetch upstream HEAD reference for ${upstreamOwner}/${upstreamRepo}:${branch} (HTTP ${refRes.status}): ${errText}`,
+        error: errText,
+      };
+    }
+
+    const refData = await refRes.json();
+    const upstreamSha = refData.object?.sha;
+    if (!upstreamSha) {
+      return {
+        success: false,
+        message: `Upstream reference did not return a valid commit SHA.`,
+      };
+    }
+
+    // 2. Force-update candidate fork branch to match upstream SHA
+    const patchRes = await fetch(
+      `https://api.github.com/repos/${forkOwner}/${forkRepo}/git/refs/heads/${branch}`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          sha: upstreamSha,
+          force: true,
+        }),
+      }
+    );
+
+    if (patchRes.ok) {
+      return {
+        success: true,
+        upstreamSha,
+        message: `Fork ${forkOwner}/${forkRepo}:${branch} successfully reset to upstream HEAD (${upstreamSha.substring(0, 7)}).`,
+      };
+    }
+
+    const patchErr = await patchRes.text();
+    return {
+      success: false,
+      message: `Failed to force-reset fork branch (HTTP ${patchRes.status}): ${patchErr}`,
+      error: patchErr,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Network error resetting fork to upstream',
+      error: String(err),
+    };
+  }
+}

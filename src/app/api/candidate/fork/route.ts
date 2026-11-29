@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/db';
-import { forkChallengeRepository } from '@/lib/github-candidate';
+import {
+  parseGitHubRepo,
+  forkChallengeRepository,
+  syncForkWithUpstream,
+  resetForkToUpstream,
+} from '@/lib/github-candidate';
 import { checkReviewerMutation } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
@@ -18,14 +23,26 @@ export async function POST(req: NextRequest) {
   if (reviewerErr) return reviewerErr;
 
   try {
-    const { repoUrl, assignmentId } = await req.json();
+    const { repoUrl, assignmentId, action = 'fork' } = await req.json();
 
     let targetRepoUrl = repoUrl;
-    if (!targetRepoUrl && assignmentId) {
-      const assignment = await prisma.assignment.findUnique({
+    let targetAssignment: any = null;
+    if (assignmentId) {
+      targetAssignment = await prisma.assignment.findUnique({
         where: { id: assignmentId },
       });
-      targetRepoUrl = assignment?.repoUrl;
+      if (!targetRepoUrl) {
+        targetRepoUrl = targetAssignment?.repoUrl;
+      }
+    } else if (targetRepoUrl) {
+      targetAssignment = await prisma.assignment.findFirst({
+        where: {
+          OR: [
+            { repoUrl: targetRepoUrl },
+            { repoUrl: { contains: targetRepoUrl.replace('https://github.com/', '') } },
+          ],
+        },
+      });
     }
 
     if (!targetRepoUrl) {
@@ -34,14 +51,37 @@ export async function POST(req: NextRequest) {
 
     const candidateUsername = (session.user as any)?.githubUsername || (session.user as any)?.username;
     const userToken = (session as any)?.accessToken || (session.user as any)?.accessToken;
+    const parsed = parseGitHubRepo(targetRepoUrl);
+
+    if (!parsed) {
+      return NextResponse.json({ error: 'Invalid repository URL' }, { status: 400 });
+    }
+
+    const baseBranch = targetAssignment?.baseBranch || 'main';
+
+    if (action === 'sync') {
+      const result = await syncForkWithUpstream(candidateUsername || parsed.owner, parsed.repo, userToken, baseBranch);
+      return NextResponse.json(result);
+    }
+
+    if (action === 'reset') {
+      const result = await resetForkToUpstream(
+        parsed.owner,
+        parsed.repo,
+        candidateUsername || parsed.owner,
+        parsed.repo,
+        userToken,
+        baseBranch
+      );
+      return NextResponse.json(result);
+    }
 
     const result = await forkChallengeRepository(targetRepoUrl, userToken, candidateUsername);
-
     return NextResponse.json(result);
   } catch (err: any) {
     console.error('[CANDIDATE FORK API] Error:', err);
     return NextResponse.json(
-      { success: false, message: err?.message || 'Failed to fork repository' },
+      { success: false, message: err?.message || 'Failed to manage fork' },
       { status: 500 }
     );
   }

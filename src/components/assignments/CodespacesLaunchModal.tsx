@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Play,
   RotateCw,
+  RefreshCw,
   Trash2,
   Clock,
   Layers,
@@ -59,6 +60,14 @@ export function CodespacesLaunchModal({
   const [isInspecting, setIsInspecting] = useState(false);
   const [existingCodespaces, setExistingCodespaces] = useState<ExistingCodespace[]>([]);
   const [hasCheckedExisting, setHasCheckedExisting] = useState(false);
+  const [forkSync, setForkSync] = useState<{
+    isFork: boolean;
+    status: 'identical' | 'behind' | 'ahead' | 'diverged' | 'unknown';
+    aheadBy: number;
+    behindBy: number;
+  } | null>(null);
+  const [isSyncingFork, setIsSyncingFork] = useState(false);
+  const [forkSyncMessage, setForkSyncMessage] = useState<string | null>(null);
 
   // Execution States
   const [executingAction, setExecutingAction] = useState<string | null>(null);
@@ -199,6 +208,9 @@ export function CodespacesLaunchModal({
 
       if (res.ok && data.success) {
         setExistingCodespaces(data.codespaces || []);
+        if (data.forkSync) {
+          setForkSync(data.forkSync);
+        }
         if (data.isMissingScope) {
           setMissingScope(true);
         }
@@ -212,6 +224,35 @@ export function CodespacesLaunchModal({
     } finally {
       setIsInspecting(false);
       setHasCheckedExisting(true);
+    }
+  };
+
+  const handleSyncFork = async (mode: 'sync' | 'reset' = 'sync') => {
+    setIsSyncingFork(true);
+    setForkSyncMessage(null);
+    setGeneralError(null);
+    try {
+      const res = await fetch('/api/candidate/fork', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repoUrl, assignmentId, action: mode }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setForkSyncMessage(
+          data.message ||
+            (mode === 'reset'
+              ? 'Fork successfully reset to upstream challenge template!'
+              : 'Fork synced successfully with upstream!')
+        );
+        inspectExistingCodespaces();
+      } else {
+        setGeneralError(data.message || 'Failed to sync fork with upstream.');
+      }
+    } catch (err: any) {
+      setGeneralError(err?.message || 'Network error syncing fork with upstream.');
+    } finally {
+      setIsSyncingFork(false);
     }
   };
 
@@ -476,6 +517,43 @@ export function CodespacesLaunchModal({
                   </div>
                 )}
 
+                {/* Fork Sync Alert Banner */}
+                {!isInspecting && forkSync?.behindBy && forkSync.behindBy > 0 && (
+                  <div className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+                    <div className="flex items-center space-x-2.5">
+                      <RefreshCw
+                        className="h-4 w-4 text-[var(--yellow-bright)] shrink-0 animate-spin"
+                        style={{ animationDuration: '4s' }}
+                      />
+                      <div>
+                        <div className="font-bold text-[var(--gh-text)]">Challenge Updates Available</div>
+                        <div className="text-[11px] text-[var(--gh-text-secondary)]">
+                          Your fork is{' '}
+                          <span className="text-[var(--yellow-bright)] font-mono font-bold">
+                            {forkSync.behindBy} commit(s)
+                          </span>{' '}
+                          behind upstream. Syncing or starting fresh will apply the latest runtime and AI guardrails.
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleSyncFork('sync')}
+                      disabled={isSyncingFork}
+                      className="ml-3 shrink-0 rounded-lg bg-[var(--yellow-button-bg)] px-2.5 py-1 text-[11px] font-bold text-[var(--yellow-button-text)] hover:bg-[var(--yellow-button-hover)] transition disabled:opacity-50"
+                    >
+                      {isSyncingFork ? 'Syncing...' : 'Sync Fork'}
+                    </button>
+                  </div>
+                )}
+
+                {/* Fork Sync Success Message */}
+                {forkSyncMessage && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-300 flex items-center space-x-2">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <span>{forkSyncMessage}</span>
+                  </div>
+                )}
+
                 {/* 3 Choices when existing codespaces exist */}
                 {!isInspecting && hasCheckedExisting && existingCodespaces.length > 0 && primaryExistingCodespace && (
                   <div className="space-y-3 pt-1">
@@ -564,10 +642,10 @@ export function CodespacesLaunchModal({
                           </div>
                           <div>
                             <div className="text-xs font-bold text-[var(--gh-text)] group-hover:text-rose-500 transition">
-                              3. Create new Codespace and delete the previous Codespace
+                              3. Start Fresh: Reset fork to upstream & delete previous Codespace
                             </div>
                             <div className="text-[11px] text-[var(--gh-text-muted)]">
-                              Provisions a fresh clean workspace and safely cleans up old instance to save your free quota.
+                              Hard-resets your GitHub fork to the latest challenge code, devcontainer & AI guardrails, and cleans up old instance to preserve quota.
                             </div>
                           </div>
                         </div>

@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/db';
-import { parseGitHubRepo, forkChallengeRepository } from '@/lib/github-candidate';
+import {
+  parseGitHubRepo,
+  forkChallengeRepository,
+  getForkSyncStatus,
+  syncForkWithUpstream,
+  resetForkToUpstream,
+} from '@/lib/github-candidate';
 import { autoInstallAIGuardrails } from '@/lib/github-guardrails';
 import {
   listRepositoryCodespaces,
@@ -74,6 +80,22 @@ export async function GET(req: NextRequest) {
   try {
     const result = await listRepositoryCodespaces(repoOwner, repoName, userToken);
 
+    let forkSync: any = null;
+    if (candidateUsername && candidateUsername.toLowerCase() !== parsed.owner.toLowerCase()) {
+      try {
+        forkSync = await getForkSyncStatus(
+          parsed.owner,
+          parsed.repo,
+          candidateUsername,
+          parsed.repo,
+          userToken,
+          targetAssignment?.baseBranch || 'main'
+        );
+      } catch (syncCheckErr) {
+        console.warn('[CODESPACE] Non-fatal fork sync inspection error:', syncCheckErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       repoOwner,
@@ -82,6 +104,7 @@ export async function GET(req: NextRequest) {
       hasExisting: result.codespaces.length > 0,
       codespaces: result.codespaces,
       isMissingScope: result.isMissingScope ?? false,
+      forkSync,
       error: result.error,
     });
   } catch (err: any) {
@@ -213,6 +236,44 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Step A.2: Sync or Reset Candidate Fork with Upstream
+      const baseBranch = targetAssignment?.baseBranch || 'main';
+      let forkSyncMessage: string | null = null;
+
+      if (forkOwner.toLowerCase() !== parsed.owner.toLowerCase()) {
+        if (action === 'create_delete') {
+          // Choice 3 (Clean Slate): Hard-reset the candidate's fork to upstream HEAD
+          // to ensure any stale devcontainers, old code, or broken configs are wiped clean.
+          try {
+            const resetRes = await resetForkToUpstream(
+              parsed.owner,
+              parsed.repo,
+              forkOwner,
+              forkRepo,
+              userToken,
+              baseBranch
+            );
+            if (resetRes.success) {
+              forkSyncMessage = 'Fork reset to latest upstream challenge template.';
+            } else {
+              console.warn('[CODESPACE] Non-fatal fork reset warning:', resetRes.message);
+            }
+          } catch (resetErr) {
+            console.warn('[CODESPACE] Error resetting fork to upstream:', resetErr);
+          }
+        } else {
+          // Choice 2 or normal creation: Attempt non-destructive fast-forward merge
+          try {
+            const syncRes = await syncForkWithUpstream(forkOwner, forkRepo, userToken, baseBranch);
+            if (syncRes.success && syncRes.synced) {
+              forkSyncMessage = syncRes.message;
+            }
+          } catch (syncErr) {
+            console.warn('[CODESPACE] Error syncing fork with upstream:', syncErr);
+          }
+        }
+      }
+
       // Step B: Create the new codespace first (Safe pattern)
       let createRes = await createCodespaceDirectly(forkOwner, forkRepo, userToken);
 
@@ -280,9 +341,12 @@ export async function POST(req: NextRequest) {
           webUrl: newCodespace.webUrl,
           codespace: newCodespace,
           oldDeleted,
+          forkSyncMessage,
           message:
             action === 'create_delete'
-              ? `Created new codespace and deleted previous codespace ${existingCodespaceName}.`
+              ? `Created new codespace on cleanly reset fork and deleted previous codespace ${existingCodespaceName}.`
+              : forkSyncMessage
+              ? `Created new codespace successfully (${forkSyncMessage}).`
               : `Created new codespace successfully.`,
         },
       };

@@ -175,7 +175,7 @@ Failure to follow these rules invalidates the candidate's assessment results.
   }
 
   // 3. Generate dynamic devcontainer.json & VS Code settings tailored for the language stack
-  const stack = detectLanguageStack(effectiveLanguage, effectiveFramework, detectedFiles);
+  const stack = detectLanguageStack(effectiveLanguage, effectiveFramework, detectedFiles, repo);
   const DEVCONTAINER_JSON = generateDevcontainerJson({
     repoName: repo,
     language: effectiveLanguage,
