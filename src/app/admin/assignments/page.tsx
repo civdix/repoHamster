@@ -17,6 +17,7 @@ import { AssignmentEditorModal } from '@/components/admin/AssignmentEditorModal'
 import { AssignmentAdminCard } from '@/components/admin/AssignmentAdminCard';
 import { AssignmentAdminList } from '@/components/admin/AssignmentAdminList';
 import { SyncReposButton } from '@/components/admin/SyncReposButton';
+import { SyncAllGuardrailsButton } from '@/components/admin/SyncAllGuardrailsButton';
 import { getTestCaseSummary } from '@/lib/test-case-utils';
 
 export const dynamic = 'force-dynamic';
@@ -89,6 +90,7 @@ export default async function AdminAssignmentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <SyncAllGuardrailsButton />
           <SyncReposButton />
           <AssignmentEditorModal isNew={true} catalogRepositories={catalogRepositories} />
         </div>

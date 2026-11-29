@@ -201,14 +201,15 @@ export async function POST(req: NextRequest) {
       const forkOwner = forkResult.forkOwner || candidateUsername || parsed.owner;
       const forkRepo = forkResult.forkRepo || parsed.repo;
 
-      // Ensure anti-cheat AI guardrails and language-level devcontainer working environment are installed in the fork
-      if (forkResult.forkUrl) {
-        autoInstallAIGuardrails(forkResult.forkUrl, userToken, {
+      // Authoritative Sync: Ensure upstream challenge repository has latest guardrails & devcontainers.
+      // This prevents personal fork divergence and eliminates PR diff pollution so PRs only contain solution code.
+      if (targetRepoUrl) {
+        autoInstallAIGuardrails(targetRepoUrl, undefined, {
           language: body.language || targetAssignment?.language,
           framework: body.framework || targetAssignment?.framework,
           assignmentId: targetAssignment?.id || assignmentId,
         }).catch((err) =>
-          console.warn('[CODESPACE] Non-fatal error applying guardrails to fork:', err)
+          console.warn('[CODESPACE] Non-fatal error syncing upstream guardrails:', err)
         );
       }
 
