@@ -163,13 +163,13 @@ export function generatePostCreateCommand(stack: LanguageStack): string {
   
   if [ -f requirements.txt ]; then
     echo "📦 [RepoHamster] Installing Python packages from root requirements.txt..."
-    pip install -r requirements.txt
+    python3 -m pip install -r requirements.txt || pip install -r requirements.txt
   fi
   
   for req in backend/requirements.txt server/requirements.txt api/requirements.txt app/requirements.txt requirements-dev.txt; do
     if [ -f "$req" ]; then
       echo "📦 [RepoHamster] Installing Python packages from $req..."
-      pip install -r "$req"
+      python3 -m pip install -r "$req" || pip install -r "$req"
     fi
   done
   
@@ -189,7 +189,12 @@ export function generatePostCreateCommand(stack: LanguageStack): string {
   fi
 
   echo "🧪 [RepoHamster] Ensuring Pytest and testing harness are installed..."
-  pip install pytest pytest-asyncio pytest-cov --quiet 2>/dev/null || true
+  python3 -m pip install pytest pytest-asyncio pytest-cov pytest-django --quiet 2>/dev/null || pip install pytest pytest-asyncio pytest-cov pytest-django --quiet 2>/dev/null || true
+
+  if [ -f manage.py ]; then
+    echo "🗄️ [RepoHamster] Preparing Django database migrations..."
+    python3 manage.py migrate --noinput 2>/dev/null || python manage.py migrate --noinput 2>/dev/null || true
+  fi
 fi`);
   }
 
