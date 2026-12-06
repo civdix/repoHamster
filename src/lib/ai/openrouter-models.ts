@@ -62,7 +62,6 @@ export function parseEnvOpenRouterFreeModels(rawOverride?: string): string[] {
     const clean = String(item ?? '')
       .trim()
       .replace(/^["']+|["']+$/g, '')
-      .replace(/^~+/, '')
       .replace(/:+$/, '')
       .trim();
 

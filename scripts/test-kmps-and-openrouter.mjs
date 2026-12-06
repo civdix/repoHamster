@@ -58,17 +58,17 @@ async function run() {
     const sessionMod = await import(pathToFileURL(sessionPath).href);
     const aiMod = await import(pathToFileURL(aiPath).href);
 
-    // 1. Env parsing & normalization (JSON array, comma list, tilde/colon cleanup)
+    // 1. Env parsing & normalization (JSON array, single-quoted array, CSV, preserves ~ prefix on ~recursive/flint-latest:free)
     const parsedJson = orMod.parseEnvOpenRouterFreeModels(
-      '["recursive/flint-latest", "~meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free:"]'
+      "['~recursive/flint-latest:free','recursive/flint-v1.1:free','google/gemma-4-31b-it:free:']"
     );
     assert.deepEqual(parsedJson, [
-      'recursive/flint-latest',
-      'meta-llama/llama-3.3-70b-instruct:free',
-      'google/gemma-3-27b-it:free',
+      '~recursive/flint-latest:free',
+      'recursive/flint-v1.1:free',
+      'google/gemma-4-31b-it:free',
     ]);
-    const parsedCsv = orMod.parseEnvOpenRouterFreeModels('recursive/flint-latest, qwen/qwen3-coder:free');
-    assert.deepEqual(parsedCsv, ['recursive/flint-latest', 'qwen/qwen3-coder:free']);
+    const parsedCsv = orMod.parseEnvOpenRouterFreeModels('~recursive/flint-latest:free, qwen/qwen3-coder:free');
+    assert.deepEqual(parsedCsv, ['~recursive/flint-latest:free', 'qwen/qwen3-coder:free']);
     console.log('  ✓ Openrouter-free-models array & CSV parsing verified');
 
     // 2. Live OpenRouter catalog filtering & env pinning

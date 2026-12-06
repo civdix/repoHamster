@@ -142,7 +142,11 @@ async function callGeminiKmps(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    const err: any = new Error(`Gemini HTTP ${res.status}: ${errText || res.statusText}`);
+    const hint =
+      res.status === 400 && !apiKey.startsWith('AIza')
+        ? ' (Hint: Google AI Studio Gemini keys start with "AIza...". If you have a Vertex/AQ token or want to use OpenRouter instead, switch KMPS Provider to OpenRouter in /admin/kmps.)'
+        : '';
+    const err: any = new Error(`Gemini HTTP ${res.status}: ${errText || res.statusText}${hint}`);
     err.status = res.status;
     throw err;
   }
