@@ -9,7 +9,7 @@ export class GeminiProvider extends BaseAIProvider implements IAIProvider {
   constructor(apiKey?: string, model?: string) {
     super();
     this.apiKey = apiKey || process.env.GEMINI_API_KEY || '';
-    this.defaultModel = model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.defaultModel = model || process.env.GEMINI_MODEL || 'gemini-flash-latest';
   }
 
   get isConfigured(): boolean {

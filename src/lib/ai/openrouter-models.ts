@@ -59,11 +59,15 @@ export function parseEnvOpenRouterFreeModels(rawOverride?: string): string[] {
   const result: string[] = [];
 
   for (const item of items) {
-    const clean = String(item ?? '')
+    let clean = String(item ?? '')
       .trim()
       .replace(/^["']+|["']+$/g, '')
       .replace(/:+$/, '')
       .trim();
+
+    if (clean === 'recursive/flint-latest:free') {
+      clean = '~recursive/flint-latest:free';
+    }
 
     if (clean && !seen.has(clean)) {
       seen.add(clean);
@@ -76,6 +80,7 @@ export function parseEnvOpenRouterFreeModels(rawOverride?: string): string[] {
 
 function isFreeOpenRouterEntry(entry: any): boolean {
   if (!entry || typeof entry.id !== 'string') return false;
+  if (entry.id === 'scaledown/toolcall:free' || entry.id.includes('/toolcall')) return false;
   if (entry.id === 'openrouter/free' || entry.id.endsWith(':free')) return true;
 
   const promptPrice = Number(entry.pricing?.prompt);
@@ -349,9 +354,11 @@ export async function getAllSelectableAIModels(options?: {
   const geminiModelsList = Array.from(
     new Set([
       ...(geminiDefault ? [geminiDefault] : []),
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-      'gemini-1.5-flash',
+      'gemini-flash-latest',
+      'gemini-flash-lite-latest',
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemma-4-31b-it',
     ])
   );
 
@@ -364,10 +371,8 @@ export async function getAllSelectableAIModels(options?: {
     description: 'Google Gemini API (Free Tier via GEMINI_API_KEY)',
   }));
 
-  const groqDefault = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
-  const groqModelsList = Array.from(
-    new Set([groqDefault, 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])
-  );
+  const groqDefault = (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim();
+  const groqModelsList = Array.from(new Set([groqDefault, 'openai/gpt-oss-20b']));
 
   const groqModels: SelectableAIModel[] = groqModelsList.map((id) => ({
     id,

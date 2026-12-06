@@ -219,7 +219,12 @@ export function KmpsAdminConsole({
   };
 
   const handleTestAi = async () => {
-    const data = await runAdminPost('test_ai_key', {});
+    const data = await runAdminPost('test_ai_key', {
+      provider,
+      model,
+      apiKey: apiKeyInput,
+      useEnvFallback,
+    });
     if (data?.success && data.result) {
       setFeedback({
         type: 'success',
@@ -520,11 +525,29 @@ export function KmpsAdminConsole({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] p-3 text-[11px] text-[var(--gh-text-secondary)] space-y-1">
+          <div className="rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] p-3 text-[11px] text-[var(--gh-text-secondary)] space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono font-semibold text-[var(--gh-text)]">Server Env Keys:</span>
+              {(['openrouter', 'gemini', 'groq'] as KmpsProvider[]).map((p) => {
+                const isSet = config.envKeysAvailable?.[p];
+                return (
+                  <span
+                    key={p}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-mono border ${
+                      isSet
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                        : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                    }`}
+                  >
+                    {p.toUpperCase()}: {isSet ? 'SET IN ENV' : 'NOT IN ENV'}
+                  </span>
+                );
+              })}
+            </div>
             <p>
               <strong>Free API Key Guide:</strong>{' '}
+              <span className="font-mono text-[var(--yellow-bright)]">OpenRouter</span> (openrouter.ai/keys + live free models &amp; <code>OPENROUTER_FREE_MODELS</code>: {envPinnedIds.length ? envPinnedIds.join(', ') : 'none'}) •{' '}
               <span className="font-mono text-[var(--yellow-bright)]">Gemini</span> (aistudio.google.com/apikey via <code>GEMINI_API_KEY</code>) •{' '}
-              <span className="font-mono text-[var(--yellow-bright)]">OpenRouter</span> (openrouter.ai/keys + live free models &amp; <code>Openrouter-free-models</code>: {envPinnedIds.length ? envPinnedIds.join(', ') : 'none'}) •{' '}
               <span className="font-mono text-[var(--yellow-bright)]">Groq</span> (console.groq.com/keys)
             </p>
           </div>

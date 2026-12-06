@@ -68,7 +68,10 @@ export class OpenRouterProvider extends BaseAIProvider implements IAIProvider {
     }
 
     const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content || '';
+    const reply = (data.choices?.[0]?.message?.content || '').trim();
+    if (!reply) {
+      throw new Error(`OpenRouterProvider: Model "${selectedModel}" returned an empty response.`);
+    }
     const promptTokens =
       data.usage?.prompt_tokens ?? this.estimateTokens(options.userMessage);
     const completionTokens =

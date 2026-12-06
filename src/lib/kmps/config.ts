@@ -21,6 +21,7 @@ export interface KmpsPublicConfig {
   hasApiKey: boolean;
   maskedApiKey: string;
   hasEnvKeyForProvider: boolean;
+  envKeysAvailable: Record<KmpsProvider, boolean>;
   useEnvFallback: boolean;
   model: string;
   autoRotateFree: boolean;
@@ -60,9 +61,9 @@ export function getDefaultModelForProvider(provider: KmpsProvider): string {
     return pinned[0] || process.env.OPENROUTER_MODEL || 'openrouter/free';
   }
   if (provider === 'groq') {
-    return process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+    return process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
   }
-  return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  return process.env.GEMINI_MODEL || 'gemini-flash-latest';
 }
 
 export function getEnvApiKeyForProvider(provider: KmpsProvider): string {
@@ -122,12 +123,18 @@ export async function getKmpsPublicConfig(): Promise<KmpsPublicConfig> {
   const full = await getKmpsConfig();
   const storedKey = (map.get('kmps_api_key') || '').trim();
   const envKey = getEnvApiKeyForProvider(full.provider);
+  const envKeysAvailable: Record<KmpsProvider, boolean> = {
+    openrouter: Boolean(getEnvApiKeyForProvider('openrouter')),
+    gemini: Boolean(getEnvApiKeyForProvider('gemini')),
+    groq: Boolean(getEnvApiKeyForProvider('groq')),
+  };
 
   return {
     provider: full.provider,
     hasApiKey: Boolean(full.apiKey),
     maskedApiKey: storedKey ? maskSecretKey(storedKey) : '',
     hasEnvKeyForProvider: Boolean(envKey),
+    envKeysAvailable,
     useEnvFallback: full.useEnvFallback,
     model: full.model,
     autoRotateFree: full.autoRotateFree,

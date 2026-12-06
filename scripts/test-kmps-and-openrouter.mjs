@@ -43,6 +43,14 @@ async function run() {
     const nextHeadersStub = path.join(tmpDir, 'next-headers-stub.mjs');
     fs.writeFileSync(nextHeadersStub, `export function cookies() { return { get: () => undefined }; }\n`, 'utf-8');
 
+    const configStub = path.join(tmpDir, 'config-stub.mjs');
+    fs.writeFileSync(
+      configStub,
+      `export function getDefaultModelForProvider(p) { return p === 'groq' ? 'openai/gpt-oss-20b' : p === 'openrouter' ? 'openrouter/free' : 'gemini-flash-latest'; }
+export function getEnvApiKeyForProvider() { return ''; }\n`,
+      'utf-8'
+    );
+
     const orModelsPath = compileTsToTemp('src/lib/ai/openrouter-models.ts', tmpDir, {
       '@/lib/db': './db-stub.mjs',
     });
@@ -52,15 +60,16 @@ async function run() {
     });
     const aiPath = compileTsToTemp('src/lib/kmps/ai.ts', tmpDir, {
       '@/lib/ai/openrouter-models': './openrouter-models.mjs',
+      './config': './config-stub.mjs',
     });
 
     const orMod = await import(pathToFileURL(orModelsPath).href);
     const sessionMod = await import(pathToFileURL(sessionPath).href);
     const aiMod = await import(pathToFileURL(aiPath).href);
 
-    // 1. Env parsing & normalization (JSON array, single-quoted array, CSV, preserves ~ prefix on ~recursive/flint-latest:free)
+    // 1. Env parsing & normalization (single-quoted array, CSV, auto-aliases recursive/flint-latest:free -> ~recursive/flint-latest:free)
     const parsedJson = orMod.parseEnvOpenRouterFreeModels(
-      "['~recursive/flint-latest:free','recursive/flint-v1.1:free','google/gemma-4-31b-it:free:']"
+      "['recursive/flint-latest:free','recursive/flint-v1.1:free','google/gemma-4-31b-it:free:']"
     );
     assert.deepEqual(parsedJson, [
       '~recursive/flint-latest:free',
@@ -71,19 +80,21 @@ async function run() {
     assert.deepEqual(parsedCsv, ['~recursive/flint-latest:free', 'qwen/qwen3-coder:free']);
     console.log('  ✓ Openrouter-free-models array & CSV parsing verified');
 
-    // 2. Live OpenRouter catalog filtering & env pinning
+    // 2. Live OpenRouter catalog filtering & env pinning (excludes scaledown/toolcall:free)
     const merged = orMod.mergeOpenRouterFreeModels(
       [
         { id: 'openai/gpt-4o', name: 'GPT-4o', pricing: { prompt: '0.000005', completion: '0.000015' } },
+        { id: 'scaledown/toolcall:free', name: 'Scaledown Toolcall', pricing: { prompt: '0', completion: '0' } },
         { id: 'google/gemma-3-27b-it:free', name: 'Gemma 3 27B Free', pricing: { prompt: '0', completion: '0' }, context_length: 131072 },
-        { id: 'recursive/flint-latest', name: 'Flint Latest', pricing: { prompt: '0', completion: '0' } },
+        { id: '~recursive/flint-latest:free', name: 'Flint Latest', pricing: { prompt: '0', completion: '0' } },
       ],
-      ['recursive/flint-latest'],
+      ['~recursive/flint-latest:free'],
       true
     );
     assert.equal(merged.liveFreeCount, 2);
     assert.equal(merged.models.some((m) => m.id === 'openai/gpt-4o'), false);
-    assert.equal(merged.models[0].id, 'recursive/flint-latest');
+    assert.equal(merged.models.some((m) => m.id === 'scaledown/toolcall:free'), false);
+    assert.equal(merged.models[0].id, '~recursive/flint-latest:free');
     assert.equal(merged.models[0].isPinnedFromEnv, true);
     assert.equal(merged.models.some((m) => m.id === 'openrouter/free'), true);
     console.log('  ✓ OpenRouter live free-model filtering & env pinning verified');

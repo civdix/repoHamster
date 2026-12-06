@@ -2,7 +2,12 @@ import {
   discoverOpenRouterFreeModels,
   parseEnvOpenRouterFreeModels,
 } from '@/lib/ai/openrouter-models';
-import type { KmpsConfig, KmpsProvider } from './config';
+import {
+  getDefaultModelForProvider,
+  getEnvApiKeyForProvider,
+  type KmpsConfig,
+  type KmpsProvider,
+} from './config';
 
 export const KMPS_REFUSAL_MESSAGE =
   "I am not allowed to think other than KMPS related topics sorry kindly use other general AI's/Super AI's";
@@ -168,7 +173,11 @@ async function callGeminiKmps(
   }
 
   const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const text = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  if (!text) {
+    throw new Error(`Gemini model "${model}" returned an empty response.`);
+  }
+  return text;
 }
 
 async function callOpenAICompatibleKmps(
@@ -229,83 +238,77 @@ async function callOpenAICompatibleKmps(
   }
 
   const data = await res.json();
+  const text = (data.choices?.[0]?.message?.content || '').trim();
+  if (!text) {
+    throw new Error(`Model "${model}" returned an empty response.`);
+  }
   return {
-    text: data.choices?.[0]?.message?.content || '',
+    text,
     resolvedModel: data.model || model,
   };
 }
 
-export async function askKmpsAssistant(params: {
-  config: KmpsConfig;
+async function runProviderCall(params: {
+  provider: KmpsProvider;
+  apiKey: string;
+  targetModel: string;
+  systemPrompt: string;
   message: string;
-  history?: KmpsHistoryMessage[];
-  overrideProvider?: KmpsProvider;
-  overrideModel?: string;
+  trimmedHistory: KmpsHistoryMessage[];
+  autoRotateFree: boolean;
 }): Promise<KmpsAIResult> {
-  const { config, message, history = [], overrideProvider, overrideModel } = params;
-
-  const provider =
-    config.allowStudentModelSwitch && overrideProvider ? overrideProvider : config.provider;
-  const targetModel =
-    config.allowStudentModelSwitch && overrideModel?.trim()
-      ? overrideModel.trim()
-      : config.model;
-
-  // 1. Pre-filter jailbreaks before hitting any API
-  if (isLikelyJailbreakPrompt(message)) {
-    return {
-      allowed: false,
-      reply: KMPS_REFUSAL_MESSAGE,
-      provider,
-      modelName: targetModel,
-      wasPreFiltered: true,
-    };
-  }
-
-  // Resolve effective API key (matching provider, with env fallback if enabled)
-  let apiKey = config.apiKey;
-  if (overrideProvider && overrideProvider !== config.provider && config.useEnvFallback) {
-    if (overrideProvider === 'openrouter') apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
-    if (overrideProvider === 'gemini') apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (overrideProvider === 'groq') apiKey = (process.env.GROQ_API_KEY || '').trim();
-  }
-
-  if (!apiKey) {
-    throw new Error(
-      `No API key is configured for KMPS provider "${provider}". Please configure it in /admin/kmps.`
-    );
-  }
-
-  const systemPrompt = buildKmpsSystemPrompt(config.knowledgeBase);
-  const trimmedHistory = history.slice(-6);
+  const { provider, apiKey, targetModel, systemPrompt, message, trimmedHistory, autoRotateFree } = params;
 
   if (provider === 'gemini') {
-    const raw = await callGeminiKmps(apiKey, targetModel, systemPrompt, message, trimmedHistory);
-    const normalized = normalizeKmpsModelResponse(raw);
-    return {
-      allowed: normalized.allowed,
-      reply: normalized.reply,
-      provider: 'gemini',
-      modelName: targetModel,
-    };
+    const geminiCandidates = Array.from(
+      new Set([targetModel, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
+    );
+    let geminiErr: any = null;
+    for (const gm of geminiCandidates) {
+      try {
+        const raw = await callGeminiKmps(apiKey, gm, systemPrompt, message, trimmedHistory);
+        const normalized = normalizeKmpsModelResponse(raw);
+        return {
+          allowed: normalized.allowed,
+          reply: normalized.reply,
+          provider: 'gemini',
+          modelName: gm,
+        };
+      } catch (err: any) {
+        geminiErr = err;
+        if (err?.status !== 404) break;
+      }
+    }
+    throw geminiErr;
   }
 
   if (provider === 'groq') {
-    const { text, resolvedModel } = await callOpenAICompatibleKmps(
-      'https://api.groq.com/openai/v1/chat/completions',
-      apiKey,
-      targetModel,
-      systemPrompt,
-      message,
-      trimmedHistory
+    const groqCandidates = Array.from(
+      new Set([targetModel, process.env.GROQ_MODEL || 'openai/gpt-oss-20b', 'openai/gpt-oss-20b'])
     );
-    const normalized = normalizeKmpsModelResponse(text);
-    return {
-      allowed: normalized.allowed,
-      reply: normalized.reply,
-      provider: 'groq',
-      modelName: resolvedModel,
-    };
+    let groqErr: any = null;
+    for (const gm of groqCandidates) {
+      try {
+        const { text, resolvedModel } = await callOpenAICompatibleKmps(
+          'https://api.groq.com/openai/v1/chat/completions',
+          apiKey,
+          gm,
+          systemPrompt,
+          message,
+          trimmedHistory
+        );
+        const normalized = normalizeKmpsModelResponse(text);
+        return {
+          allowed: normalized.allowed,
+          reply: normalized.reply,
+          provider: 'groq',
+          modelName: resolvedModel,
+        };
+      } catch (err: any) {
+        groqErr = err;
+      }
+    }
+    throw groqErr;
   }
 
   // OpenRouter with optional free-model rotation on rate limits / transient errors
@@ -315,16 +318,18 @@ export async function askKmpsAssistant(params: {
   };
 
   const candidates: string[] = [targetModel];
-  if (config.autoRotateFree) {
-    const envPinned = parseEnvOpenRouterFreeModels();
+  if (autoRotateFree) {
+    const envPinned = parseEnvOpenRouterFreeModels().filter(
+      (id) => id !== 'scaledown/toolcall:free' && !id.includes('/toolcall')
+    );
     const discovered = await discoverOpenRouterFreeModels({ customOpenRouterKey: apiKey }).catch(
       () => null
     );
     const extras = [
-      ...envPinned,
       'openrouter/free',
+      ...envPinned,
       ...(discovered?.models.slice(0, 6).map((m) => m.id) || []),
-    ];
+    ].filter((id) => id !== 'scaledown/toolcall:free' && !id.includes('/toolcall'));
     for (const id of extras) {
       if (id && !candidates.includes(id)) {
         candidates.push(id);
@@ -333,7 +338,7 @@ export async function askKmpsAssistant(params: {
   }
 
   let lastError: any = null;
-  for (const modelId of candidates.slice(0, 4)) {
+  for (const modelId of candidates.slice(0, 5)) {
     try {
       const { text, resolvedModel } = await callOpenAICompatibleKmps(
         'https://openrouter.ai/api/v1/chat/completions',
@@ -356,24 +361,88 @@ export async function askKmpsAssistant(params: {
     }
   }
 
-  // Optional fallback to GEMINI_API_KEY if OpenRouter free tier is exhausted and env fallback is enabled
-  if (config.useEnvFallback && process.env.GEMINI_API_KEY?.trim()) {
-    const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const raw = await callGeminiKmps(
-      process.env.GEMINI_API_KEY.trim(),
-      geminiModel,
-      systemPrompt,
-      message,
-      trimmedHistory
-    );
-    const normalized = normalizeKmpsModelResponse(raw);
+  throw lastError || new Error('OpenRouter failed to answer the KMPS query.');
+}
+
+export async function askKmpsAssistant(params: {
+  config: KmpsConfig;
+  message: string;
+  history?: KmpsHistoryMessage[];
+  overrideProvider?: KmpsProvider;
+  overrideModel?: string;
+}): Promise<KmpsAIResult> {
+  const { config, message, history = [], overrideProvider, overrideModel } = params;
+
+  const primaryProvider =
+    config.allowStudentModelSwitch && overrideProvider ? overrideProvider : config.provider;
+  const primaryModel =
+    config.allowStudentModelSwitch && overrideModel?.trim()
+      ? overrideModel.trim()
+      : config.model;
+
+  // 1. Pre-filter jailbreaks before hitting any API
+  if (isLikelyJailbreakPrompt(message)) {
     return {
-      allowed: normalized.allowed,
-      reply: normalized.reply,
-      provider: 'gemini',
-      modelName: geminiModel,
+      allowed: false,
+      reply: KMPS_REFUSAL_MESSAGE,
+      provider: primaryProvider,
+      modelName: primaryModel,
+      wasPreFiltered: true,
     };
   }
 
-  throw lastError || new Error('OpenRouter failed to answer the KMPS query.');
+  const systemPrompt = buildKmpsSystemPrompt(config.knowledgeBase);
+  const trimmedHistory = history.slice(-6);
+
+  // Build ordered provider attempts: primary provider first, then env fallbacks if enabled
+  const attempts: Array<{ provider: KmpsProvider; apiKey: string; model: string }> = [];
+
+  const primaryKey =
+    overrideProvider && overrideProvider !== config.provider
+      ? getEnvApiKeyForProvider(overrideProvider)
+      : config.apiKey || (config.useEnvFallback ? getEnvApiKeyForProvider(primaryProvider) : '');
+
+  if (primaryKey) {
+    attempts.push({ provider: primaryProvider, apiKey: primaryKey, model: primaryModel });
+  }
+
+  if (config.useEnvFallback) {
+    const fallbackOrder: KmpsProvider[] = ['openrouter', 'groq', 'gemini'];
+    for (const fbProvider of fallbackOrder) {
+      if (fbProvider === primaryProvider && primaryKey) continue;
+      const fbKey = getEnvApiKeyForProvider(fbProvider);
+      if (fbKey) {
+        attempts.push({
+          provider: fbProvider,
+          apiKey: fbKey,
+          model: getDefaultModelForProvider(fbProvider),
+        });
+      }
+    }
+  }
+
+  if (attempts.length === 0) {
+    throw new Error(
+      `No API key is configured for KMPS provider "${primaryProvider}" (and no server .env fallback key was found). Please paste a key in /admin/kmps or add OPENROUTER_API_KEY / GROQ_API_KEY / GEMINI_API_KEY to your server environment.`
+    );
+  }
+
+  const errors: string[] = [];
+  for (const attempt of attempts) {
+    try {
+      return await runProviderCall({
+        provider: attempt.provider,
+        apiKey: attempt.apiKey,
+        targetModel: attempt.model,
+        systemPrompt,
+        message,
+        trimmedHistory,
+        autoRotateFree: config.autoRotateFree,
+      });
+    } catch (err: any) {
+      errors.push(`${attempt.provider}: ${err?.message || 'failed'}`);
+    }
+  }
+
+  throw new Error(errors.join(' | '));
 }

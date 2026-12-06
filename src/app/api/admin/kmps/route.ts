@@ -4,7 +4,13 @@ import { authOptions } from '@/lib/auth';
 import prisma, { ensureDatabaseColumns } from '@/lib/db';
 import { canViewAdmin, checkReviewerMutation, isPlatformAdmin } from '@/lib/permissions';
 import { normalizeUniqueIdCode } from '@/lib/kmps/session';
-import { getKmpsConfig, getKmpsPublicConfig, saveKmpsConfig } from '@/lib/kmps/config';
+import {
+  getEnvApiKeyForProvider,
+  getKmpsConfig,
+  getKmpsPublicConfig,
+  saveKmpsConfig,
+  type KmpsProvider,
+} from '@/lib/kmps/config';
 import { askKmpsAssistant } from '@/lib/kmps/ai';
 
 export const dynamic = 'force-dynamic';
@@ -176,10 +182,33 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'test_ai_key') {
-      const config = await getKmpsConfig();
+      const savedConfig = await getKmpsConfig();
+      const testProvider: KmpsProvider =
+        body?.provider && ['gemini', 'openrouter', 'groq'].includes(body.provider)
+          ? body.provider
+          : savedConfig.provider;
+      const testUseEnv =
+        typeof body?.useEnvFallback === 'boolean'
+          ? body.useEnvFallback
+          : savedConfig.useEnvFallback;
+      const typedKey =
+        typeof body?.apiKey === 'string' && !body.apiKey.includes('••••')
+          ? body.apiKey.trim()
+          : '';
+      const effectiveTestKey =
+        typedKey ||
+        (testProvider === savedConfig.provider ? savedConfig.apiKey : '') ||
+        (testUseEnv ? getEnvApiKeyForProvider(testProvider) : '');
+
       const testRes = await askKmpsAssistant({
-        config,
-        message: 'What is KMPS?',
+        config: {
+          ...savedConfig,
+          provider: testProvider,
+          model: typeof body?.model === 'string' && body.model.trim() ? body.model.trim() : savedConfig.model,
+          apiKey: effectiveTestKey,
+          useEnvFallback: testUseEnv,
+        },
+        message: 'What is the full name and phone number of KMPS?',
         history: [],
       });
       return NextResponse.json({
