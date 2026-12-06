@@ -63,7 +63,7 @@ export function getDefaultModelForProvider(provider: KmpsProvider): string {
   if (provider === 'groq') {
     return process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
   }
-  return process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  return process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 }
 
 export function getEnvApiKeyForProvider(provider: KmpsProvider): string {

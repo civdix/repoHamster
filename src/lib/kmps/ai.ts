@@ -261,7 +261,7 @@ async function runProviderCall(params: {
 
   if (provider === 'gemini') {
     const geminiCandidates = Array.from(
-      new Set([targetModel, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
+      new Set([targetModel, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])
     );
     let geminiErr: any = null;
     for (const gm of geminiCandidates) {
