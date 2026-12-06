@@ -1,5 +1,6 @@
 import prisma from '@/lib/db';
 import { parseEnvOpenRouterFreeModels } from '@/lib/ai/openrouter-models';
+import { KMPS_MASTER_KNOWLEDGE_BASE } from './knowledge-base';
 
 export type KmpsProvider = 'gemini' | 'openrouter' | 'groq';
 
@@ -41,16 +42,10 @@ const KMPS_SETTING_KEYS = [
   'kmps_daily_limit',
 ] as const;
 
-export const DEFAULT_KMPS_KNOWLEDGE_BASE = `School / Portal: KMPS (Class 6th Student Assistant)
-Scope:
-- Questions about KMPS (school rules, notices, class timings, teachers, events, exams, uniform, homework guidelines).
-- Class 6th KMPS syllabus, chapters, and study topics taught at KMPS.
-
-Instructions for Admin:
-Replace or expand this Knowledge Base in /admin/kmps with your exact KMPS school information, Class 6th subjects, chapter summaries, timetable, and exam dates so the AI gives accurate answers.`;
+export const DEFAULT_KMPS_KNOWLEDGE_BASE = KMPS_MASTER_KNOWLEDGE_BASE;
 
 export const DEFAULT_KMPS_WELCOME =
-  'Welcome to the **KMPS Class 6th AI Study & Info Desk**! Ask me anything about **KMPS** or your **Class 6th KMPS syllabus, notices, and school details**.';
+  'Welcome to the **KMPS Vrindavan — Class 6th AI Study & Info Desk**! Ask me anything about **KMPS Class 6th** (timetables, teachers, uniform rules, fees, events, or NCERT Class 6 syllabus).';
 
 export function maskSecretKey(key: string): string {
   const clean = key.trim();

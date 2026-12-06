@@ -400,9 +400,10 @@ export function KmpsStudentPortal({
       {/* Starter Chips */}
       <div className="border-t border-[var(--gh-border)]/60 bg-[var(--gh-bg)]/60 px-5 py-2 flex flex-wrap gap-2">
         {[
-          'What is covered in KMPS Class 6th?',
-          'Tell me about KMPS school guidelines',
-          'What subjects are in Class 6th at KMPS?',
+          'Class 6th ke teachers & sections batao',
+          'VI-Raman ka timetable kya hai?',
+          'Uniform rules aur school timing kya hai?',
+          'Class 6 NCERT subjects & syllabus',
         ].map((chip) => (
           <button
             key={chip}

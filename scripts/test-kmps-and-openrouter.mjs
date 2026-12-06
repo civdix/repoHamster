@@ -119,7 +119,40 @@ async function run() {
     );
     assert.equal(allowed.allowed, true);
     assert.equal(allowed.reply, 'KMPS Class 6th starts at 8:00 AM.');
-    console.log('  ✓ Strict KMPS topic guardrail & exact refusal enforcement verified\n');
+
+    const embedded = aiMod.normalizeKmpsModelResponse(
+      'Here is the response:\n{"allowed": true, "reply": "VI-Raman Class Teacher is Sona Upadhyay (0212)."}\nThank you.'
+    );
+    assert.equal(embedded.allowed, true);
+    assert.equal(embedded.reply, 'VI-Raman Class Teacher is Sona Upadhyay (0212).');
+
+    const kbText = fs.readFileSync(path.resolve('src/lib/kmps/knowledge-base.ts'), 'utf-8');
+    const requiredFacts = [
+      '2132844',
+      '+91 9368539924',
+      'enquirykmpsvbn@gmail.com',
+      'Mrs. Vinay Sharma',
+      'Natwar Chaudhary',
+      'Meenu Singh Bhadauriya',
+      'Tanuja Goswami',
+      'Pallavi Singh',
+      '0212',
+      '2197',
+      '0024',
+      '0025',
+      '1023',
+      '8:00 AM to 2:30 PM',
+      'A3 Mobile Planetarium Show',
+      'Praman Certificate Felicitation Ceremony',
+      'Ganita Prakash',
+      'Exploring Society: India and Beyond',
+      'Deepakam',
+      '+91 82720 61565',
+    ];
+    for (const fact of requiredFacts) {
+      assert.equal(kbText.includes(fact), true, `Missing required fact in KMPS KB: ${fact}`);
+    }
+    console.log('  ✓ Strict KMPS topic guardrail, JSON extraction & zero-loss KB facts verified\n');
 
     console.log('🎉 ALL KMPS & OPENROUTER VERIFICATION TESTS PASSED!');
   } finally {
