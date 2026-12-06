@@ -218,6 +218,18 @@ export function KmpsAdminConsole({
     }
   };
 
+  const handleResetMasterKb = async () => {
+    const data = await runAdminPost('reset_master_kb', {});
+    if (data?.success && data.config) {
+      setKnowledgeBase(data.config.knowledgeBase);
+      setWelcomeMessage(data.config.welcomeMessage);
+      setFeedback({
+        type: 'success',
+        text: `Loaded built-in Master KMPS Data (${data.config.knowledgeBase.length} chars) into database!`,
+      });
+    }
+  };
+
   const handleTestAi = async () => {
     const data = await runAdminPost('test_ai_key', {
       provider,
@@ -678,11 +690,26 @@ export function KmpsAdminConsole({
 
         {/* Section 3: KMPS Knowledge Base & Welcome Message */}
         <div className="rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg-secondary)] p-6 space-y-4">
-          <div className="flex items-center space-x-2 border-b border-[var(--gh-border)] pb-3">
-            <BookOpen className="h-4 w-4 text-[var(--yellow-bright)]" />
-            <h3 className="font-bold text-[var(--gh-text)] text-sm">
-              KMPS Class 6th Knowledge Base &amp; Strict Topic Scope
-            </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--gh-border)] pb-3">
+            <div className="flex items-center space-x-2">
+              <BookOpen className="h-4 w-4 text-[var(--yellow-bright)]" />
+              <h3 className="font-bold text-[var(--gh-text)] text-sm">
+                KMPS Class 6th Knowledge Base &amp; Strict Topic Scope
+              </h3>
+            </div>
+            <button
+              type="button"
+              disabled={isReadOnly || busyAction === 'reset_master_kb'}
+              onClick={handleResetMasterKb}
+              className="inline-flex items-center space-x-1.5 rounded-xl border border-[var(--amber-badge-border)] bg-[var(--amber-badge-bg)] px-3 py-1.5 text-xs font-mono font-bold text-[var(--amber-badge-text)] hover:opacity-90 transition disabled:opacity-50"
+            >
+              {busyAction === 'reset_master_kb' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              <span>Load Built-in Master KMPS Data</span>
+            </button>
           </div>
 
           <div>

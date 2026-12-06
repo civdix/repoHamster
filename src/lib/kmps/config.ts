@@ -92,8 +92,10 @@ export async function getKmpsConfig(): Promise<KmpsConfig> {
   const model = (map.get('kmps_model') || '').trim() || getDefaultModelForProvider(provider);
   const autoRotateFree = map.get('kmps_auto_rotate_free') !== 'false';
   const allowStudentModelSwitch = map.get('kmps_allow_student_model_switch') === 'true';
-  const knowledgeBase =
-    (map.get('kmps_knowledge_base') || '').trim() || DEFAULT_KMPS_KNOWLEDGE_BASE;
+  const rawKb = (map.get('kmps_knowledge_base') || '').trim();
+  const isOldPlaceholder =
+    !rawKb || rawKb.includes('Replace or expand this Knowledge Base in /admin/kmps');
+  const knowledgeBase = isOldPlaceholder ? DEFAULT_KMPS_KNOWLEDGE_BASE : rawKb;
   const welcomeMessage =
     (map.get('kmps_welcome_message') || '').trim() || DEFAULT_KMPS_WELCOME;
   const parsedLimit = parseInt(map.get('kmps_daily_limit') || '30', 10);

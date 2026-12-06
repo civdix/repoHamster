@@ -5,6 +5,8 @@ import prisma, { ensureDatabaseColumns } from '@/lib/db';
 import { canViewAdmin, checkReviewerMutation, isPlatformAdmin } from '@/lib/permissions';
 import { normalizeUniqueIdCode } from '@/lib/kmps/session';
 import {
+  DEFAULT_KMPS_KNOWLEDGE_BASE,
+  DEFAULT_KMPS_WELCOME,
   getEnvApiKeyForProvider,
   getKmpsConfig,
   getKmpsPublicConfig,
@@ -177,6 +179,15 @@ export async function POST(req: NextRequest) {
             : parseInt(String(body?.dailyLimit || '30'), 10),
       });
 
+      const updatedConfig = await getKmpsPublicConfig();
+      return NextResponse.json({ success: true, config: updatedConfig });
+    }
+
+    if (action === 'reset_master_kb') {
+      await saveKmpsConfig({
+        knowledgeBase: DEFAULT_KMPS_KNOWLEDGE_BASE,
+        welcomeMessage: DEFAULT_KMPS_WELCOME,
+      });
       const updatedConfig = await getKmpsPublicConfig();
       return NextResponse.json({ success: true, config: updatedConfig });
     }

@@ -131,6 +131,19 @@ export function getEnvApiKeyForProvider() { return ''; }\n`,
     assert.equal(allowed.allowed, true);
     assert.equal(allowed.reply, 'KMPS Class 6th starts at 8:00 AM.');
 
+    assert.equal(aiMod.isSimpleGreeting('Hi'), true);
+    assert.equal(aiMod.isSimpleGreeting('Hello!'), true);
+    assert.equal(aiMod.isSimpleGreeting('Who is Principal of KMPS?'), false);
+
+    assert.throws(() => aiMod.normalizeKmpsModelResponse('{"": ""}'));
+    assert.throws(() => aiMod.normalizeKmpsModelResponse('{"allowed": true, "reply": "The Principal'));
+
+    const plainOk = aiMod.normalizeKmpsModelResponse(
+      'The Principal of KMPS Vrindavan is **Mrs. Vinay Sharma**.'
+    );
+    assert.equal(plainOk.allowed, true);
+    assert.equal(plainOk.reply, 'The Principal of KMPS Vrindavan is **Mrs. Vinay Sharma**.');
+
     const embedded = aiMod.normalizeKmpsModelResponse(
       'Here is the response:\n{"allowed": true, "reply": "VI-Raman Class Teacher is Sona Upadhyay (0212)."}\nThank you.'
     );
