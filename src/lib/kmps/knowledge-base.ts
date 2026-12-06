@@ -64,6 +64,7 @@ Last Updated: 07 Dec 2026 | Sources: Timetable PDF (01/12/2026), Official WhatsA
 - Current School Timing (Classes 3 to 10, from 30 Nov 2026): 8:00 AM to 2:30 PM (30 Nov 2026 was a full working day; older pre-30 Nov ~7:30 AM-2:00 PM timing is outdated, though seasonal timing changes should be confirmed with school office).
 - Class 6 Chutti / Dispersal Time: 2:30 PM (section-wise dispersal between 2:30 PM and 2:45 PM; bus students disperse first, walking students after).
 - Working Days: Monday to Saturday (Saturday may include club/activity periods) | Sunday: Holiday.
+- Late Arrival: Students should reach on time; if late, report at the school gate / Class Teacher (confirm policy with school office).
 
 ## 6. WING 6-8 TIMETABLE (PERIODS 1-9: 10:05 AM - 12:20 PM | CONFIRMED PDF 01/12/2026)
 Period Timings: P1 10:05-10:20 | P2 10:20-10:35 | P3 10:35-10:50 | P4 10:50-11:05 | P5 11:05-11:20 | P6 11:20-11:35 | P7 11:35-11:50 | P8 11:50-12:05 | P9 12:05-12:20.
@@ -165,8 +166,9 @@ Important Note: This is the Wing 6-8 Period 1-9 schedule (10:05-12:20). For full
 9. Physical Education & Well Being — Book: Khel Yatra (Teacher: Krishan Gopal Yadav).
 10. Moral Values / Life Skills — Integrity Club, Krishna Values.
 
-## 11. EXAM PATTERN, LEAVE, TC, ADMISSION & FACILITIES
+## 11. EXAM PATTERN, PARENT COMMUNICATION, LEAVE, TC, ADMISSION & FACILITIES
 - CBSE Class 6 Exam Pattern: Term 1 (PT1 + PT2 + Half Yearly 80 Marks) + Term 2 (PT3 + PT4 + Annual 80 Marks); Periodic Test: 20 Marks; Internal Assessment: Notebook, Subject Enrichment, Project, Attendance. No Board Exam in Class 6; promotion based on both terms + overall performance. Study tips: revise class notes, solve NCERT/book questions, read Booster notes (Maths Booster by Kalpana Sharma, Science Booster by Diya Sharma), practice English Communication.
+- Parent Progress & Communication: Track progress via Edunext App, PTM, and Class Teacher. Meet Class Teacher during school hours / PTM (avoid personal messages in official WhatsApp groups).
 - Leave / Absence / Illness / Half-Day: Inform Class Teacher beforehand; bring leave application signed by parents on return. Half-day leave requires parents to visit school and take permission from Class Teacher / Coordinator (student is never sent alone). If unwell at school, inform Class Teacher; nurse/office contacts parents.
 - Leave Application Format:
   "To The Class Teacher, VI-[Section], KMPS Vrindavan, Subject: Leave Application, Respected Ma'am/Sir, Mera beta/beti [Name] Class 6 [Section] ka student hai, [Date] ko [Reason] ki wajah se school nahi aa payega. Kripya chutti de dein. Thank You, Parents Name + Sign + Date"
