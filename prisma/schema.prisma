@@ -310,3 +310,37 @@ model ContactSubmission {
   @@index([email])
   @@index([createdAt])
 }
+
+model KmpsAccessId {
+  id          String         @id @default(uuid())
+  code        String         @unique
+  studentName String?
+  notes       String?
+  isActive    Boolean        @default(true)
+  usageCount  Int            @default(0)
+  lastUsedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  logs        KmpsQueryLog[]
+
+  @@index([code])
+  @@index([isActive])
+}
+
+model KmpsQueryLog {
+  id         String        @id @default(uuid())
+  accessIdId String?
+  uniqueCode String
+  question   String
+  answer     String
+  wasBlocked Boolean       @default(false)
+  provider   String?
+  modelName  String?
+  createdAt  DateTime      @default(now())
+
+  accessId   KmpsAccessId? @relation(fields: [accessIdId], references: [id], onDelete: SetNull)
+
+  @@index([accessIdId])
+  @@index([createdAt])
+}

@@ -29,6 +29,7 @@ export class OpenAIProvider extends BaseAIProvider implements IAIProvider {
       { role: 'user', content: options.userMessage },
     ];
 
+    const selectedModel = options.model?.trim() || this.defaultModel;
     const maxTokens = options.maxOutputTokens || parseInt(process.env.DEFAULT_AI_MAX_OUTPUT_TOKENS || '600', 10);
 
     const response = await fetch(this.endpoint, {
@@ -38,7 +39,7 @@ export class OpenAIProvider extends BaseAIProvider implements IAIProvider {
         Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
-        model: this.defaultModel,
+        model: selectedModel,
         messages,
         max_tokens: maxTokens,
         temperature: options.temperature ?? 0.7,
@@ -64,7 +65,7 @@ export class OpenAIProvider extends BaseAIProvider implements IAIProvider {
       promptTokens,
       completionTokens,
       totalTokens,
-      modelName: data.model || this.defaultModel,
+      modelName: data.model || selectedModel,
       provider: 'openai',
     };
   }

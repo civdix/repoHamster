@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, FolderGit2, Layers, Settings, Mail } from 'lucide-react';
+import { LayoutDashboard, Users, FolderGit2, Layers, Settings, Mail, GraduationCap } from 'lucide-react';
 
 interface AdminSubnavProps {
   catalogueCount?: number;
@@ -18,6 +18,7 @@ export function AdminSubnav({ catalogueCount, usersCount, messagesCount }: Admin
   const isCatalogue = pathname.startsWith('/admin/catalogue');
   const isAssignments = pathname.startsWith('/admin/assignments');
   const isMessages = pathname.startsWith('/admin/messages');
+  const isKmps = pathname.startsWith('/admin/kmps');
   const isSettings = pathname.startsWith('/admin/settings');
 
   const navItems = [
@@ -50,6 +51,12 @@ export function AdminSubnav({ catalogueCount, usersCount, messagesCount }: Admin
       label: 'Active Challenges',
       icon: Layers,
       isActive: isAssignments,
+    },
+    {
+      href: '/admin/kmps',
+      label: 'KMPS Class 6th',
+      icon: GraduationCap,
+      isActive: isKmps,
     },
     {
       href: '/admin/settings',

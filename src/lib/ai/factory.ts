@@ -1,8 +1,10 @@
 import type { IAIProvider, AIProviderType, AIRequestOptions, AIResponse } from './types';
 import { GroqProvider } from './providers/groq';
 import { GeminiProvider } from './providers/gemini';
+import { OpenRouterProvider } from './providers/openrouter';
 import { OpenAIProvider } from './providers/openai';
 import { MockSocraticProvider } from './providers/mock';
+import { parseEnvOpenRouterFreeModels } from './openrouter-models';
 
 export function isPlatformQuotaError(err: any): boolean {
   if (!err) return false;
@@ -43,6 +45,9 @@ export class AIFactory {
       case 'gemini':
         provider = new GeminiProvider();
         break;
+      case 'openrouter':
+        provider = new OpenRouterProvider();
+        break;
       case 'openai':
         provider = new OpenAIProvider();
         break;
@@ -61,14 +66,14 @@ export class AIFactory {
    * Priority:
    * 1. Explicit preferred type (if configured)
    * 2. AI_PROVIDER env setting
-   * 3. Automatic detection of API keys (GROQ -> GEMINI -> OPENAI)
+   * 3. Automatic detection of API keys (OPENROUTER -> GEMINI -> GROQ -> OPENAI)
    * 4. Reliable MockSocraticProvider fallback
    */
   public static resolveProvider(preferredType?: string): IAIProvider {
     const requested = (preferredType || process.env.AI_PROVIDER || '').toLowerCase() as AIProviderType;
 
     // 1. If explicit provider is requested and configured, use it
-    if (requested && ['groq', 'gemini', 'openai', 'mock'].includes(requested)) {
+    if (requested && ['groq', 'gemini', 'openrouter', 'openai', 'mock'].includes(requested)) {
       const candidate = this.createProvider(requested);
       if (candidate.isConfigured || requested === 'mock') {
         return candidate;
@@ -76,13 +81,17 @@ export class AIFactory {
       console.warn(`[AI FACTORY] Requested provider "${requested}" is missing its API key. Falling back.`);
     }
 
-    // 2. Auto-detect configured API keys in priority order
-    if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim().length > 0) {
-      return this.createProvider('groq');
+    // 2. Auto-detect configured API keys
+    if (process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_API_KEY.trim().length > 0) {
+      return this.createProvider('openrouter');
     }
 
     if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0) {
       return this.createProvider('gemini');
+    }
+
+    if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim().length > 0) {
+      return this.createProvider('groq');
     }
 
     if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) {
@@ -95,10 +104,13 @@ export class AIFactory {
 
   /**
    * Executes a Socratic debugging query with automatic runtime resilience.
-   * If the chosen LLM provider encounters a network or quota error,
-   * it seamlessly falls back to the MockSocraticProvider so the candidate is never blocked.
+   * If a free OpenRouter model hits a rate limit or transient error, rotates through
+   * other free OpenRouter models / Gemini before falling back to MockSocraticProvider.
    */
-  public static async generateSocraticHint(options: AIRequestOptions, preferredType?: string): Promise<AIResponse> {
+  public static async generateSocraticHint(
+    options: AIRequestOptions,
+    preferredType?: string
+  ): Promise<AIResponse> {
     const primaryProvider = this.resolveProvider(preferredType);
 
     try {
@@ -106,7 +118,30 @@ export class AIFactory {
     } catch (err: any) {
       console.error(`[AI FACTORY] Primary provider "${primaryProvider.providerType}" failed:`, err.message);
 
-      // Check if upstream AI provider (like Groq) hit platform quota / rate limit
+      // If OpenRouter model failed, try fallback free OpenRouter models (env-pinned / openrouter/free) or Gemini
+      if (primaryProvider.providerType === 'openrouter') {
+        const triedModels = new Set<string>([options.model?.trim() || primaryProvider.defaultModel]);
+        const fallbackOrModels = [
+          ...parseEnvOpenRouterFreeModels(),
+          'openrouter/free',
+        ].filter((m) => !triedModels.has(m));
+
+        for (const altModel of fallbackOrModels.slice(0, 2)) {
+          try {
+            return await primaryProvider.generateSocraticHint({ ...options, model: altModel });
+          } catch {}
+        }
+
+        const gemini = this.createProvider('gemini');
+        if (gemini.isConfigured) {
+          try {
+            const res = await gemini.generateSocraticHint({ ...options, model: undefined });
+            return { ...res, fallbackUsed: true };
+          } catch {}
+        }
+      }
+
+      // Check if upstream AI provider hit platform quota / rate limit
       if (primaryProvider.providerType !== 'mock' && isPlatformQuotaError(err)) {
         console.warn(`[AI FACTORY] Platform AI API quota hit on provider "${primaryProvider.providerType}".`);
         return {
@@ -114,7 +149,7 @@ export class AIFactory {
           promptTokens: 0,
           completionTokens: 0,
           totalTokens: 0,
-          modelName: primaryProvider.defaultModel,
+          modelName: options.model?.trim() || primaryProvider.defaultModel,
           provider: primaryProvider.providerType,
           isPlatformQuotaExceeded: true,
           quotaImage: '/images/platform-quota-exceeded.png',
@@ -147,10 +182,11 @@ export class AIFactory {
     isConfigured: boolean;
     defaultModel: string;
   }> {
-    const types: AIProviderType[] = ['groq', 'gemini', 'openai', 'mock'];
+    const types: AIProviderType[] = ['openrouter', 'gemini', 'groq', 'openai', 'mock'];
     const names: Record<AIProviderType, string> = {
-      groq: 'Groq (Ultra-Fast LPU Inference)',
+      openrouter: 'OpenRouter (Live Free Models + Env Array)',
       gemini: 'Google Gemini (Flash & Pro)',
+      groq: 'Groq (Ultra-Fast LPU Inference)',
       openai: 'OpenAI (GPT-4o Mini)',
       mock: 'RepoHamster Socratic Rule Engine (Local Offline)',
     };

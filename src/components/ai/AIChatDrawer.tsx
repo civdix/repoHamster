@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
-import { Send, X, ShieldCheck, Loader2 } from 'lucide-react';
+import { Send, X, ShieldCheck, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { HamsterMascot } from '@/components/brand/HamsterMascot';
 import { MarkdownRenderer } from '@/components/common/MarkdownRenderer';
 
@@ -17,10 +17,19 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   tokens?: number;
+  modelName?: string;
   timestamp: string;
   image?: string;
   isPlatformQuotaExceeded?: boolean;
   isUserQuotaExceeded?: boolean;
+}
+
+interface SelectableModelOption {
+  id: string;
+  name: string;
+  provider: string;
+  isFree: boolean;
+  isPinnedFromEnv?: boolean;
 }
 
 export function AIChatDrawer({
@@ -34,6 +43,9 @@ export function AIChatDrawer({
   const [loading, setLoading] = useState(false);
   const [remainingRequests, setRemainingRequests] = useState(initialRemainingRequests);
   const [remainingTokens, setRemainingTokens] = useState(initialRemainingTokens);
+  const [availableModels, setAvailableModels] = useState<SelectableModelOption[]>([]);
+  const [selectedModelKey, setSelectedModelKey] = useState<string>('');
+  const [refreshingModels, setRefreshingModels] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
@@ -47,9 +59,38 @@ export function AIChatDrawer({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const loadModels = async (forceRefresh = false) => {
+    try {
+      setRefreshingModels(true);
+      const res = await fetch(`/api/ai/models${forceRefresh ? '?refresh=1' : ''}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.models)) {
+        setAvailableModels(data.models);
+        if (!selectedModelKey && data.models.length > 0) {
+          const def =
+            data.defaultProvider && data.defaultModel
+              ? data.models.find(
+                  (m: SelectableModelOption) =>
+                    m.provider === data.defaultProvider && m.id === data.defaultModel
+                )
+              : null;
+          const initial = def || data.models[0];
+          setSelectedModelKey(`${initial.provider}::${initial.id}`);
+        }
+      }
+    } catch {
+    } finally {
+      setRefreshingModels(false);
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       scrollToBottom();
+      if (availableModels.length === 0) {
+        loadModels(false);
+      }
     }
   }, [messages, isOpen]);
 
@@ -82,6 +123,9 @@ export function AIChatDrawer({
     setLoading(true);
 
     try {
+      const [selectedProvider, ...modelParts] = selectedModelKey ? selectedModelKey.split('::') : [];
+      const selectedModelId = modelParts.join('::');
+
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -89,6 +133,8 @@ export function AIChatDrawer({
           assignmentId,
           message: userMessage.content,
           history: messages.slice(-4),
+          provider: selectedProvider || undefined,
+          model: selectedModelId || undefined,
         }),
       });
 
@@ -157,6 +203,7 @@ export function AIChatDrawer({
               role: 'assistant',
               content: data.reply,
               tokens: data.tokensUsed,
+              modelName: data.modelName,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             },
           ]);
@@ -231,6 +278,36 @@ export function AIChatDrawer({
               </span>
             </div>
 
+            {/* Model Selector Bar (OpenRouter Free + Env Pinned + Gemini + Groq) */}
+            {availableModels.length > 0 && (
+              <div className="border-b border-[var(--gh-border)] bg-[var(--gh-bg-secondary)]/70 px-4 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-1.5 text-[10px] font-mono text-[var(--gh-text-muted)] shrink-0">
+                  <Sparkles className="h-3 w-3 text-[var(--yellow-bright)]" />
+                  <span>Model:</span>
+                </div>
+                <select
+                  value={selectedModelKey}
+                  onChange={(e) => setSelectedModelKey(e.target.value)}
+                  className="flex-1 min-w-0 rounded-lg border border-[var(--gh-border)] bg-[var(--gh-bg)] px-2 py-1 text-[11px] font-mono text-[var(--gh-text)] focus:border-[var(--yellow-primary)] focus:outline-none truncate"
+                >
+                  {availableModels.map((m) => (
+                    <option key={`${m.provider}::${m.id}`} value={`${m.provider}::${m.id}`}>
+                      [{m.provider.toUpperCase()}] {m.name} {m.isFree ? '(FREE)' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => loadModels(true)}
+                  disabled={refreshingModels}
+                  title="Check OpenRouter for newly available free models"
+                  className="rounded-lg border border-[var(--gh-border)] bg-[var(--gh-bg)] p-1 text-[var(--gh-text-muted)] hover:text-[var(--yellow-bright)] hover:border-[var(--yellow-primary)]/50 transition disabled:opacity-50 shrink-0"
+                >
+                  <RefreshCw className={`h-3 w-3 ${refreshingModels ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            )}
+
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {messages.map((msg, i) => (
@@ -251,6 +328,7 @@ export function AIChatDrawer({
                         <span>•</span>
                         <span>{msg.timestamp}</span>
                         {msg.tokens && <span>({msg.tokens} tokens)</span>}
+                        {msg.modelName && <span className="text-[var(--gh-text-muted)]">• {msg.modelName}</span>}
                       </>
                     )}
                   </div>

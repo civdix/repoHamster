@@ -9,7 +9,7 @@ export class GeminiProvider extends BaseAIProvider implements IAIProvider {
   constructor(apiKey?: string, model?: string) {
     super();
     this.apiKey = apiKey || process.env.GEMINI_API_KEY || '';
-    this.defaultModel = model || process.env.GEMINI_MODEL || 'gemini-1.5-flash';
+    this.defaultModel = model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   }
 
   get isConfigured(): boolean {
@@ -40,8 +40,9 @@ export class GeminiProvider extends BaseAIProvider implements IAIProvider {
       parts: [{ text: options.userMessage }],
     });
 
+    const selectedModel = options.model?.trim() || this.defaultModel;
     const maxTokens = options.maxOutputTokens || parseInt(process.env.DEFAULT_AI_MAX_OUTPUT_TOKENS || '600', 10);
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${this.defaultModel}:generateContent?key=${this.apiKey}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${this.apiKey}`;
 
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -81,7 +82,7 @@ export class GeminiProvider extends BaseAIProvider implements IAIProvider {
       promptTokens,
       completionTokens,
       totalTokens,
-      modelName: this.defaultModel,
+      modelName: selectedModel,
       provider: 'gemini',
     };
   }

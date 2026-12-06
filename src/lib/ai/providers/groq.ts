@@ -29,6 +29,7 @@ export class GroqProvider extends BaseAIProvider implements IAIProvider {
       { role: 'user', content: options.userMessage },
     ];
 
+    const selectedModel = options.model?.trim() || this.defaultModel;
     const maxTokens = options.maxOutputTokens || parseInt(process.env.DEFAULT_AI_MAX_OUTPUT_TOKENS || '600', 10);
     const temperature = options.temperature ?? 0.6;
 
@@ -39,7 +40,7 @@ export class GroqProvider extends BaseAIProvider implements IAIProvider {
         Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
-        model: this.defaultModel,
+        model: selectedModel,
         messages,
         max_tokens: maxTokens,
         temperature,
@@ -65,7 +66,7 @@ export class GroqProvider extends BaseAIProvider implements IAIProvider {
       promptTokens,
       completionTokens,
       totalTokens,
-      modelName: data.model || this.defaultModel,
+      modelName: data.model || selectedModel,
       provider: 'groq',
     };
   }

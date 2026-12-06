@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, Sliders, Shield, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { HamsterMascot } from '@/components/brand/HamsterMascot';
+import { Sparkles, Sliders, Loader2, CheckCircle2, AlertCircle, RefreshCw, Cpu } from 'lucide-react';
 
 interface SettingsEditorFormProps {
   initialSettings: Record<string, { value: string; description: string }>;
@@ -18,7 +17,43 @@ export function SettingsEditorForm({ initialSettings }: SettingsEditorFormProps)
     passing_threshold_percent: initialSettings.passing_threshold_percent?.value || '100',
     github_app_slug: initialSettings.github_app_slug?.value || 'repohamster-bot',
     execution_timeout_sec: initialSettings.execution_timeout_sec?.value || '30',
+    ai_default_provider: initialSettings.ai_default_provider?.value || '',
+    ai_default_model: initialSettings.ai_default_model?.value || '',
   });
+
+  const [modelsCatalog, setModelsCatalog] = useState<
+    Array<{ id: string; name: string; provider: string; isFree: boolean; isPinnedFromEnv?: boolean; isConfigured: boolean }>
+  >([]);
+  const [discoveryMeta, setDiscoveryMeta] = useState<{
+    liveFreeCount: number;
+    envPinnedIds: string[];
+    lastSyncedAt?: string;
+    source?: string;
+  } | null>(null);
+  const [refreshingModels, setRefreshingModels] = useState(false);
+
+  const loadModelCatalog = async (forceRefresh = false) => {
+    setRefreshingModels(true);
+    try {
+      const res = await fetch(`/api/ai/models${forceRefresh ? '?refresh=1' : ''}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setModelsCatalog(Array.isArray(data.allModels) ? data.allModels : []);
+      setDiscoveryMeta({
+        liveFreeCount: data.liveFreeCount || 0,
+        envPinnedIds: Array.isArray(data.envPinnedIds) ? data.envPinnedIds : [],
+        lastSyncedAt: data.lastSyncedAt,
+        source: data.source,
+      });
+    } catch {
+    } finally {
+      setRefreshingModels(false);
+    }
+  };
+
+  useEffect(() => {
+    loadModelCatalog(false);
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -100,6 +135,88 @@ export function SettingsEditorForm({ initialSettings }: SettingsEditorFormProps)
               className="w-full rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] px-3 py-2 text-xs text-[var(--gh-text)] focus:border-[var(--yellow-primary)] focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-[var(--gh-text-muted)] font-sans">Limits response length to ensure hints</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Live OpenRouter Free Model Discovery & Default AI Selection */}
+      <div className="rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg-secondary)] p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--gh-border)] pb-3">
+          <div className="flex items-center space-x-2">
+            <Cpu className="h-4 w-4 text-[var(--yellow-bright)]" />
+            <h3 className="font-bold text-[var(--gh-text)] text-sm">
+              Default Hamster AI Model &amp; Live OpenRouter Free Discovery
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadModelCatalog(true)}
+            disabled={refreshingModels}
+            className="inline-flex items-center space-x-1.5 rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] px-3 py-1.5 text-xs font-mono text-[var(--gh-text-secondary)] hover:text-[var(--yellow-bright)] hover:border-[var(--yellow-primary)]/60 transition disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshingModels ? 'animate-spin' : ''}`} />
+            <span>Refresh Free Models</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
+          <div>
+            <label className="block text-xs font-medium text-[var(--gh-text-secondary)] mb-1">
+              Default Site-Wide AI Model (Hamster AI)
+            </label>
+            <select
+              value={
+                settings.ai_default_provider && settings.ai_default_model
+                  ? `${settings.ai_default_provider}::${settings.ai_default_model}`
+                  : ''
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) {
+                  setSettings({ ...settings, ai_default_provider: '', ai_default_model: '' });
+                  return;
+                }
+                const [prov, ...rest] = val.split('::');
+                setSettings({
+                  ...settings,
+                  ai_default_provider: prov,
+                  ai_default_model: rest.join('::'),
+                });
+              }}
+              className="w-full rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] px-3 py-2 text-xs text-[var(--gh-text)] focus:border-[var(--yellow-primary)] focus:outline-none"
+            >
+              <option value="">Auto-Detect from Environment (Default Priority)</option>
+              {modelsCatalog
+                .filter((m) => m.isConfigured)
+                .map((m) => (
+                  <option key={`${m.provider}::${m.id}`} value={`${m.provider}::${m.id}`}>
+                    [{m.provider.toUpperCase()}] {m.name} {m.isFree ? '(FREE)' : ''}
+                  </option>
+                ))}
+            </select>
+            <p className="mt-1 text-[11px] text-[var(--gh-text-muted)] font-sans">
+              Pre-selected in Hamster AI drawer; users can still switch among configured free models.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-[var(--gh-border)] bg-[var(--gh-bg)] p-3 text-xs space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--gh-text-secondary)] font-semibold">OpenRouter Discovery Status</span>
+              <span className="rounded-full border border-[var(--amber-badge-border)] bg-[var(--amber-badge-bg)] px-2 py-0.5 text-[10px] text-[var(--amber-badge-text)]">
+                {discoveryMeta ? `${discoveryMeta.liveFreeCount} Live Free` : 'Loading...'}
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--gh-text-muted)] font-sans">
+              Env-pinned (<code>Openrouter-free-models</code>):{' '}
+              <strong className="text-[var(--gh-text)]">
+                {discoveryMeta?.envPinnedIds?.length ? discoveryMeta.envPinnedIds.join(', ') : 'None configured'}
+              </strong>
+            </p>
+            {discoveryMeta?.lastSyncedAt && (
+              <p className="text-[10px] text-[var(--gh-text-muted)]">
+                Synced ({discoveryMeta.source}): {new Date(discoveryMeta.lastSyncedAt).toLocaleString()}
+              </p>
+            )}
           </div>
         </div>
       </div>

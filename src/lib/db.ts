@@ -51,6 +51,34 @@ export async function ensureDatabaseColumns(): Promise<void> {
         );
         CREATE INDEX IF NOT EXISTS "ContactSubmission_email_idx" ON "ContactSubmission"("email");
         CREATE INDEX IF NOT EXISTS "ContactSubmission_createdAt_idx" ON "ContactSubmission"("createdAt");
+
+        CREATE TABLE IF NOT EXISTS "KmpsAccessId" (
+          "id" TEXT PRIMARY KEY,
+          "code" TEXT NOT NULL UNIQUE,
+          "studentName" TEXT,
+          "notes" TEXT,
+          "isActive" BOOLEAN NOT NULL DEFAULT true,
+          "usageCount" INTEGER NOT NULL DEFAULT 0,
+          "lastUsedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS "KmpsAccessId_code_idx" ON "KmpsAccessId"("code");
+        CREATE INDEX IF NOT EXISTS "KmpsAccessId_isActive_idx" ON "KmpsAccessId"("isActive");
+
+        CREATE TABLE IF NOT EXISTS "KmpsQueryLog" (
+          "id" TEXT PRIMARY KEY,
+          "accessIdId" TEXT REFERENCES "KmpsAccessId"("id") ON DELETE SET NULL,
+          "uniqueCode" TEXT NOT NULL,
+          "question" TEXT NOT NULL,
+          "answer" TEXT NOT NULL,
+          "wasBlocked" BOOLEAN NOT NULL DEFAULT false,
+          "provider" TEXT,
+          "modelName" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS "KmpsQueryLog_accessIdId_idx" ON "KmpsQueryLog"("accessIdId");
+        CREATE INDEX IF NOT EXISTS "KmpsQueryLog_createdAt_idx" ON "KmpsQueryLog"("createdAt");
       `);
     } catch (e: any) {
       console.warn('[DB SELF-HEAL] Non-fatal schema column ensure notice:', e?.message || e);

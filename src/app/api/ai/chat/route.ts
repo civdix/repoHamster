@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const { assignmentId, message, history = [] } = body;
+  const { assignmentId, message, history = [], provider: requestedProvider, model: requestedModel } = body;
 
   if (!assignmentId || !message) {
     return NextResponse.json({ error: 'assignmentId and message are required' }, { status: 400 });
@@ -110,23 +110,53 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 2. Dispatch query through AIFactory
+  // 2. Resolve optional user-selected or admin-default AI provider/model
+  let selectedProvider =
+    typeof requestedProvider === 'string' &&
+    ['openrouter', 'gemini', 'groq', 'openai', 'mock'].includes(requestedProvider.toLowerCase())
+      ? requestedProvider.toLowerCase()
+      : undefined;
+  let selectedModel =
+    typeof requestedModel === 'string' && requestedModel.trim().length > 0
+      ? requestedModel.trim()
+      : undefined;
+
+  if (!selectedProvider && !selectedModel) {
+    try {
+      const defaultSettings = await prisma.adminSettings.findMany({
+        where: { key: { in: ['ai_default_provider', 'ai_default_model'] } },
+      });
+      const map = new Map(defaultSettings.map((s) => [s.key, s.value]));
+      if (map.get('ai_default_provider')) {
+        selectedProvider = map.get('ai_default_provider');
+      }
+      if (map.get('ai_default_model')) {
+        selectedModel = map.get('ai_default_model');
+      }
+    } catch {}
+  }
+
+  // 3. Dispatch query through AIFactory
   let aiResult;
   try {
-    aiResult = await AIFactory.generateSocraticHint({
-      assignmentTitle: assignment.title,
-      language: assignment.language,
-      framework: assignment.framework,
-      repoUrl: assignment.repoUrl,
-      baseBranch: assignment.baseBranch,
-      publicTestInfo: assignment.publicTestInfo,
-      userMessage: message,
-      history: history.map((h: any) => ({
-        role: h.role === 'assistant' ? 'assistant' : 'user',
-        content: String(h.content || ''),
-      })),
-      maxOutputTokens: 600,
-    });
+    aiResult = await AIFactory.generateSocraticHint(
+      {
+        assignmentTitle: assignment.title,
+        language: assignment.language,
+        framework: assignment.framework,
+        repoUrl: assignment.repoUrl,
+        baseBranch: assignment.baseBranch,
+        publicTestInfo: assignment.publicTestInfo,
+        userMessage: message,
+        history: history.map((h: any) => ({
+          role: h.role === 'assistant' ? 'assistant' : 'user',
+          content: String(h.content || ''),
+        })),
+        maxOutputTokens: 600,
+        model: selectedModel,
+      },
+      selectedProvider
+    );
   } catch (err: any) {
     console.error('[AI CHAT ROUTE] Generation failure:', err);
     return NextResponse.json(

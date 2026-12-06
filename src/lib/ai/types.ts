@@ -1,4 +1,4 @@
-export type AIProviderType = 'groq' | 'gemini' | 'openai' | 'mock';
+export type AIProviderType = 'groq' | 'gemini' | 'openrouter' | 'openai' | 'mock';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -16,6 +16,7 @@ export interface AIRequestOptions {
   repoUrl?: string;
   baseBranch?: string;
   publicTestInfo?: string;
+  model?: string;
 }
 
 export interface AIResponse {
